@@ -3,7 +3,7 @@
 # Prérequis : rust (cargo), dpkg-deb. À exécuter sur la machine Linux cible.
 set -euo pipefail
 
-VERSION="0.2.4"
+VERSION="0.2.5"
 PKG="equicord-launcher"
 ARCH="$(dpkg --print-architecture)"
 
