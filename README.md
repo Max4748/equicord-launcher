@@ -136,9 +136,9 @@ Discord détectés pour ton utilisateur. Configure ensuite
 
 ### Choisir les Discord équipés (Linux)
 
-`equicord-shortcuts` remplace, pour l'utilisateur courant, l'entrée de menu de chaque
-branche choisie par une entrée qui lance Equicord. Détection : `~/.local/share/<Discord>`,
-PATH, Flatpak.
+`equicord-shortcuts` ajoute, pour l'utilisateur courant, une entrée « Equicord (Discord) »
+par branche choisie. Les entrées de Discord restent intactes : tu gardes les deux
+raccourcis. Détection : `~/.local/share/<Discord>`, PATH, Flatpak.
 
 | Commande | Effet |
 | --- | --- |
@@ -154,21 +154,22 @@ Avec `discord`, l'icône est cherchée dans le même ordre que Discord lui-même
 `com.discordapp.<Discord>` du Flatpak. Si rien n'est trouvé, le logo Equicord est utilisé.
 Relancer `equicord-shortcuts` sans `--icon` remet le logo Discord (sauf `--refresh`).
 
-Pourquoi remplacer l'entrée de Discord plutôt qu'en ajouter une : Discord impose la classe
-de sa fenêtre (`discord`, `discord-ptb`, `discord-canary`). KDE et GNOME rattachent la
-fenêtre au `.desktop` de ce nom ; une entrée séparée donne deux icônes dans la barre des
-tâches (KDE) ou l'icône par défaut (GNOME).
+Chaque instance a sa propre classe de fenêtre, donc sa propre icône dans la barre des
+tâches : Equicord lancé depuis son raccourci s'épingle sous « Equicord », Discord lancé
+depuis le sien sous « Discord ». Discord fixe sa classe (`discord`) avec
+`app.setDesktopName` ; le launcher remplace cet appel (`src/require.js`) par
+`equicord-<branche>`, que l'entrée déclare dans `StartupWMClass`.
 
-| Branche | Entrée écrite dans `~/.local/share/applications` |
-| --- | --- |
-| Stable | `discord.desktop` (gère aussi les liens `discord://`) |
-| PTB | `discord-ptb.desktop` |
-| Canary | `discord-canary.desktop` |
+| Branche | Entrée Equicord (`~/.local/share/applications`) | Classe de fenêtre |
+| --- | --- | --- |
+| Stable | `equicord-stable.desktop` | `equicord-stable` |
+| PTB | `equicord-ptb.desktop` | `equicord-ptb` |
+| Canary | `equicord-canary.desktop` | `equicord-canary` |
 
-Ces fichiers masquent ceux du système (`/usr/share/applications`) sans les modifier. Un
-fichier du même nom déjà présent dans ton dossier est renommé en `*.desktop.equicord-bak`
-et restauré par `--remove`. Les entrées `equicord-*.desktop` des versions ≤ 0.2.1 sont
-supprimées au passage.
+Les liens `discord://` restent gérés par l'entrée de Discord (sans Equicord). Les versions
+≤ 0.2.4 remplaçaient `discord*.desktop` : `equicord-shortcuts` (et `--refresh` à la mise à
+jour du `.deb`) retire cette entrée et restaure l'originale (`*.desktop.equicord-bak`).
+Un épinglage fait avec l'ancienne entrée est à refaire une fois.
 
 ### Linux sans root (`~/.local`)
 
@@ -200,10 +201,8 @@ Restent ensuite (à supprimer à la main si besoin) :
 | Asar généré par electron-hook | `%LOCALAPPDATA%\electron-hook\` | `~/.cache/electron-hook/` |
 
 Sur une machine à plusieurs comptes, chaque autre utilisateur équipé lance
-`equicord-shortcuts --remove` avant la désinstallation du `.deb`. Sinon son entrée Discord
-reste masquée par une entrée Equicord qui ne se lance plus. Rattrapage après coup :
-`rm ~/.local/share/applications/discord*.desktop`, puis renommer les `*.equicord-bak`
-éventuels.
+`equicord-shortcuts --remove` avant la désinstallation du `.deb`, sinon son entrée
+« Equicord (Discord) » reste au menu sans plus se lancer (`rm ~/.local/share/applications/equicord-*.desktop`).
 
 ## Plateformes
 

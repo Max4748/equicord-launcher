@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Fait lancer Equicord par les entrées de menu des branches Discord choisies, pour
-# l'utilisateur courant (~/.local/share/applications). Remet les autres d'origine.
+# Ajoute une entrée de menu « Equicord (Discord…) » pour les branches choisies, pour
+# l'utilisateur courant (~/.local/share/applications). Les entrées de Discord ne sont
+# pas touchées : chacune garde sa propre icône dans la barre des tâches.
 #
 # Usage :
 #   equicord-shortcuts                  # demande pour chaque branche (défaut : détectées)
 #   equicord-shortcuts stable canary    # branches explicites
 #   equicord-shortcuts --auto           # branches détectées, sans question
 #   equicord-shortcuts --refresh        # réécrit les entrées déjà équipées (mise à jour)
-#   equicord-shortcuts --remove         # retire tout, restaure les entrées d'origine
+#   equicord-shortcuts --remove         # retire les entrées Equicord (et restaure celles
+#                                       # remplacées par les versions <= 0.2.4)
 #   --icon discord|equicord             # logo des entrées (défaut : discord ; demandé
 #                                       # en mode interactif, conservé par --refresh)
 set -euo pipefail
@@ -23,9 +25,9 @@ libdir="$(dirname "$self")"
 appsdir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 
 dir_name() { case "$1" in stable) echo Discord;; ptb) echo DiscordPTB;; canary) echo DiscordCanary;; esac; }
-# Nom de la commande Discord = nom de son .desktop = classe de sa fenêtre (vérifié sous
-# KDE Plasma 6 / Wayland pour les trois branches). Discord impose cette classe : on remplace donc son entrée
-# plutôt que d'en créer une à part, sinon la barre des tâches affiche deux icônes.
+# Nom de la commande Discord (= son .desktop = classe de sa fenêtre) : sert à retrouver
+# Discord et son icône. L'instance Equicord a sa propre classe, equicord-<branche>
+# (src/require.js neutralise le setDesktopName de Discord), d'où une entrée séparée.
 linux_bin() { case "$1" in stable) echo discord;; ptb) echo discord-ptb;; canary) echo discord-canary;; esac; }
 label() { case "$1" in stable) echo "Equicord (Discord)";; ptb) echo "Equicord (Discord PTB)";; canary) echo "Equicord (Discord Canary)";; esac; }
 
@@ -62,9 +64,10 @@ snap_warning() {
 
 ours() { [ -f "$1" ] && grep -qx "$MARK" "$1"; }
 
-# Branche déjà équipée : entrée de ce script, ou ancien format equicord-<b>.desktop.
+# Branche déjà équipée : entrée de ce script, ou ancienne entrée qui remplaçait celle
+# de Discord (<= 0.2.4).
 equipped() {
-  ours "$appsdir/$(linux_bin "$1").desktop" || [ -f "$appsdir/equicord-$1.desktop" ]
+  ours "$appsdir/equicord-$1.desktop" || ours "$appsdir/$(linux_bin "$1").desktop"
 }
 
 valid_branch() { case "$1" in stable|ptb|canary) return 0;; *) return 1;; esac; }
@@ -93,13 +96,11 @@ discord_icon() {
 current_icon() {
   local b f v
   for b in $BRANCHES; do
-    f="$appsdir/$(linux_bin "$b").desktop"
-    if ours "$f"; then
+    for f in "$appsdir/equicord-$b.desktop" "$appsdir/$(linux_bin "$b").desktop"; do
+      ours "$f" || continue
       v="$(sed -n 's/^X-Equicord-Icon=//p' "$f" | head -n1)"
       case "$v" in discord|equicord) echo "$v"; return;; esac
-    fi
-    f="$appsdir/equicord-$b.desktop"
-    if [ -f "$f" ] && grep -qx "Icon=$PKG" "$f"; then echo equicord; return; fi
+    done
   done
   echo discord
 }
@@ -174,24 +175,24 @@ icon="${icon:-discord}"
 
 mkdir -p "$appsdir"
 for b in $BRANCHES; do
-  id="$(linux_bin "$b")"
+  id="equicord-$b"
   file="$appsdir/$id.desktop"
-  backup="$file.equicord-bak"
-  # Format des versions ≤ 0.2.1 : entrée séparée, remplacée par celle-ci.
-  rm -f "$appsdir/equicord-$b.desktop"
+  # Versions <= 0.2.4 : l'entrée Equicord remplaçait celle de Discord (sauvegardée en
+  # *.equicord-bak). On la retire et on restaure l'originale.
+  legacy="$appsdir/$(linux_bin "$b").desktop"
+  if ours "$legacy"; then
+    rm -f "$legacy"
+    if [ -e "$legacy.equicord-bak" ]; then
+      mv "$legacy.equicord-bak" "$legacy"
+      echo ">> $(basename "$legacy") d'origine restauré."
+    fi
+  fi
 
   case " $selected " in
     *" $b "*)
-      # Une entrée utilisateur existante (pas la nôtre) est mise de côté, restaurée par --remove.
-      if [ -f "$file" ] && ! ours "$file" && [ ! -e "$backup" ]; then
-        mv "$file" "$backup"
-        echo ">> $id.desktop existant sauvegardé : $backup"
-      fi
       exe="$libdir/equicord-$b"
       if [ "$icon" = "discord" ]; then icon_name="$(discord_icon "$b")"; else icon_name="$PKG"; fi
-      mime=""
-      [ "$b" = stable ] && mime="MimeType=x-scheme-handler/discord;"
-      # --url -- %u : comme l'entrée officielle, pour ouvrir les liens discord://.
+      # StartupWMClass = classe imposée à la fenêtre par le launcher (src/require.js).
       cat > "$file" <<EOF
 [Desktop Entry]
 Type=Application
@@ -203,24 +204,17 @@ Icon=$icon_name
 Terminal=false
 Categories=Network;InstantMessaging;
 StartupWMClass=$id
-$mime
 $MARK
 X-Equicord-Icon=$icon
 EOF
       echo ">> Menu : $(label "$b") (icône : $icon_name)"
       ;;
     *)
-      if ours "$file"; then
-        rm -f "$file"
-        if [ -e "$backup" ]; then
-          mv "$backup" "$file"
-          echo ">> $id.desktop d'origine restauré."
-        fi
-      fi
+      ours "$file" && rm -f "$file"
       ;;
   esac
 done
 
-[ -n "${selected// /}" ] || echo ">> Aucune entrée Equicord : le menu lance Discord sans Equicord."
+[ -n "${selected// /}" ] || echo ">> Aucune entrée Equicord."
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$appsdir" >/dev/null 2>&1 || true
 command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 >/dev/null 2>&1 || true

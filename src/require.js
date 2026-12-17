@@ -10,6 +10,19 @@
 // Tout est protégé par try/catch : en cas de pépin, on garde le comportement
 // normal et le require du mod s'exécute quand même en fin de fichier.
 try {
+    // Correctif Linux : Discord appelle app.setDesktopName("discord") au démarrage, ce qui
+    // fixe la classe de fenêtre. On la remplace par celle du launcher (equicord-<branche>)
+    // pour que l'entrée Equicord et celle de Discord aient chacune leur icône.
+    if (process.platform === "linux" && process.env.MODLOADER_WM_CLASS) {
+        const { app } = require("electron");
+        if (typeof app.setDesktopName === "function") {
+            const original = app.setDesktopName.bind(app);
+            app.setDesktopName = () => original(process.env.MODLOADER_WM_CLASS + ".desktop");
+        }
+    }
+} catch (_) {}
+
+try {
     if (process.platform === "linux" && process.env.MODLOADER_EXECUTABLE) {
         const { app } = require("electron");
         const originalRelaunch = app.relaunch.bind(app);

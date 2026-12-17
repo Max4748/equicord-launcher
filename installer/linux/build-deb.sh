@@ -84,8 +84,8 @@ chmod 0755 "$build/DEBIAN/postinst"
 cat > "$build/DEBIAN/prerm" <<'EOF'
 #!/bin/sh
 set -e
-# Les entrées Equicord masquent celles de Discord : on les retire (et restaure les
-# originales) avant que le script disparaisse, sinon Discord n'aurait plus d'entrée.
+# On retire les entrées Equicord (et restaure celles de Discord remplacées par ≤ 0.2.4)
+# avant que le script disparaisse, sinon elles resteraient au menu sans se lancer.
 # Seul l'utilisateur qui lance sudo est traité ; les autres : equicord-shortcuts --remove.
 if [ "$1" = "remove" ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
   su - "$SUDO_USER" -c "/usr/bin/equicord-shortcuts --remove" || true
